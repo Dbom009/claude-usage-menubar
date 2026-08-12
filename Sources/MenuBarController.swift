@@ -12,6 +12,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private var titleTimer: Timer?
     private var popoverTimer: Timer?
+    private var clickOutMonitor: Any?
     private var renderedTitle: String = ""
 
     private var state = AppState()
@@ -137,6 +138,17 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         t.tolerance = 0.2
         RunLoop.main.add(t, forMode: .common)
         popoverTimer = t
+
+        // `.transient` alone is not enough for a status-item popover in an
+        // accessory app: under macOS 14's cooperative activation the app may
+        // never actually become active, so the popover never notices outside
+        // clicks. A global monitor only sees other apps' events — clicks inside
+        // the popover or on our own menus never reach it.
+        clickOutMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor in self?.closePopover() }
+        }
     }
 
     /// The body's height depends on how many buckets came back, so the popover
@@ -155,6 +167,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         popoverTimer?.invalidate()
         popoverTimer = nil
+        if let monitor = clickOutMonitor {
+            NSEvent.removeMonitor(monitor)
+            clickOutMonitor = nil
+        }
         statusItem.button?.highlight(false)
     }
 
