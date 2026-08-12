@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics><style>
+body{margin:0;background:#2f3033;font-family:-apple-system,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#D97757;text-decoration:none}
+a:hover{color:#e8906f}
+@keyframes dc-spin{to{transform:rotate(360deg)}}
+</style></helmet>
+<div style="min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:28px 24px 60px;background:#1b1c1e">
+<div style="position:relative;width:760px;height:620px;border-radius:9px;overflow:hidden;background:radial-gradient(130% 110% at 50% 0%,#41434a 0%,#22242a 100%)">
+
+<div style="height:25px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:rgba(28,28,30,0.62);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border-bottom:0.5px solid rgba(255,255,255,0.08)">
+<div style="display:flex;align-items:center;gap:15px;font-size:13px;line-height:16px;letter-spacing:-0.08px;color:rgba(255,255,255,0.9)">
+<span style="font-weight:600">Claude</span>
+<span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span>
+</div>
+<div style="display:flex;align-items:center;gap:14px;font-size:13px;line-height:16px;letter-spacing:-0.08px;color:rgba(255,255,255,0.9)">
+<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"></circle><line x1="8" y1="4.6" x2="8" y2="8"></line><line x1="8" y1="8" x2="10.4" y2="9.4"></line></svg>
+<div style="display:flex;align-items:center;gap:5px;padding:2px 6px;margin:0 -2px;border-radius:4px;background:rgba(255,255,255,0.22)">
+<span style="width:9px;height:9px;border-radius:50%;background:{{ aColor }}"></span>
+<sc-if value="{{ showSession }}" hint-placeholder-val="{{ true }}"><span style="font-variant-numeric:tabular-nums;font-weight:500">{{ aLabel }}</span></sc-if>
+<sc-if value="{{ showWeekly }}" hint-placeholder-val="{{ false }}"><span style="display:flex;align-items:center;gap:5px;color:rgba(255,255,255,0.72)"><span>·</span><span style="font-weight:500">W</span><span style="font-variant-numeric:tabular-nums;font-weight:500;color:rgba(255,255,255,0.9)">{{ bLabel }}</span></span></sc-if>
+<sc-if value="{{ showFable }}" hint-placeholder-val="{{ false }}"><span style="display:flex;align-items:center;gap:5px;color:rgba(255,255,255,0.72)"><span>·</span><span style="font-weight:500">F</span><span style="font-variant-numeric:tabular-nums;font-weight:500;color:rgba(255,255,255,0.9)">{{ cLabel }}</span></span></sc-if>
+<sc-if value="{{ showCountdown }}" hint-placeholder-val="{{ true }}"><span style="font-variant-numeric:tabular-nums;color:rgba(255,255,255,0.72)">· 3h 29m</span></sc-if>
+</div>
+<span style="font-variant-numeric:tabular-nums">Mon 9:41 AM</span>
+</div>
+</div>
+
+<div style="position:absolute;top:25px;right:8px;display:flex;flex-direction:column;align-items:flex-end">
+
+<div style="width:11px;height:6px;margin-right:104px;clip-path:polygon(50% 0,100% 100%,0 100%);background:rgba(58,58,58,0.9);border:0"></div>
+
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:calc(100% + 4px);left:2px;width:238px;box-sizing:border-box;padding:5px;border-radius:7px;border:0.5px solid rgba(255,255,255,0.14);background:rgba(44,44,44,0.9);backdrop-filter:blur(32px) saturate(170%);-webkit-backdrop-filter:blur(32px) saturate(170%);display:flex;flex-direction:column;gap:1px">
+
+<div style="padding:4px 9px 3px;font-size:11px;line-height:14px;color:#9E9E9E">Pin in menu bar</div>
+
+<button type="button" onClick="{{ pinSession }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onSession }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Current session
+</button>
+<button type="button" onClick="{{ pinWeekly }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onWeekly }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Weekly — all models
+</button>
+<button type="button" onClick="{{ pinFable }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onFable }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Weekly — Fable
+</button>
+<button type="button" onClick="{{ toggleCountdown }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onCountdown }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Show reset countdown
+</button>
+
+<div style="height:0.5px;margin:4px 0;background:rgba(255,255,255,0.14)"></div>
+
+<button type="button" onClick="{{ toggleNotify }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onNotify }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Notify at 80%
+</button>
+<button type="button" onClick="{{ toggleLaunch }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onLaunch }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Launch at login
+</button>
+<button type="button" onClick="{{ togglePause }}" style="appearance:none;border:0;background:transparent;padding:3px 9px;border-radius:4px;display:flex;align-items:center;gap:7px;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex:none;opacity:{{ onPause }}"><path d="M1.8 6.4 4.4 9l5.8-6"></path></svg>
+Pause monitoring
+</button>
+
+<div style="height:0.5px;margin:4px 0;background:rgba(255,255,255,0.14)"></div>
+
+<button type="button" style="appearance:none;border:0;background:transparent;padding:3px 9px 3px 27px;border-radius:4px;display:flex;align-items:center;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)">Preferences…</button>
+<button type="button" style="appearance:none;border:0;background:transparent;padding:3px 9px 3px 27px;border-radius:4px;display:flex;align-items:center;cursor:default;font-family:inherit;font-size:13px;line-height:18px;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)" style-hover="background:rgba(255,255,255,0.12)"><span style="flex:1;text-align:left">Quit Claude Usage</span><span style="color:#9E9E9E;padding-left:14px">⌘Q</span></button>
+
+</div>
+</sc-if>
+
+<div style="width:320px;box-sizing:border-box;border-radius:10px;border:0.5px solid rgba(255,255,255,0.14);background:rgba(30,30,30,0.85);backdrop-filter:blur(32px) saturate(170%);-webkit-backdrop-filter:blur(32px) saturate(170%);overflow:hidden;color:#fff">
+
+<div style="padding:12px 12px 13px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+<span style="font-size:13px;line-height:16px;font-weight:590;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)">Current session</span>
+<span style="font-size:13px;line-height:16px;font-weight:500;color:rgba(255,255,255,0.95);font-variant-numeric:tabular-nums">{{ aLabel }}</span>
+</div>
+<div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.13);overflow:hidden">
+<div style="height:5px;border-radius:3px;width:{{ aWidth }};background:{{ aColor }}"></div>
+</div>
+<div style="font-size:11px;line-height:14px;color:#9E9E9E">Resets 3:00 PM</div>
+</div>
+
+<div style="height:0.5px;background:rgba(255,255,255,0.12)"></div>
+
+<div style="padding:12px 12px 13px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+<span style="font-size:13px;line-height:16px;font-weight:590;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)">Weekly — all models</span>
+<span style="font-size:13px;line-height:16px;font-weight:500;color:rgba(255,255,255,0.95);font-variant-numeric:tabular-nums">{{ bLabel }}</span>
+</div>
+<div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.13);overflow:hidden">
+<div style="height:5px;border-radius:3px;width:{{ bWidth }};background:{{ bColor }}"></div>
+</div>
+<div style="font-size:11px;line-height:14px;color:#9E9E9E">Resets Thu 9:00 AM</div>
+</div>
+
+<div style="height:0.5px;background:rgba(255,255,255,0.12)"></div>
+
+<div style="padding:12px 12px 13px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+<span style="font-size:13px;line-height:16px;font-weight:590;letter-spacing:-0.08px;color:rgba(255,255,255,0.95)">Weekly — Fable</span>
+<span style="font-size:13px;line-height:16px;font-weight:500;color:rgba(255,255,255,0.95);font-variant-numeric:tabular-nums">{{ cLabel }}</span>
+</div>
+<div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.13);overflow:hidden">
+<div style="height:5px;border-radius:3px;width:{{ cWidth }};background:{{ cColor }}"></div>
+</div>
+<div style="font-size:11px;line-height:14px;color:#9E9E9E">Resets Thu 9:00 AM</div>
+</div>
+
+<div style="height:0.5px;background:rgba(255,255,255,0.12)"></div>
+
+<div style="padding:6px;display:flex;align-items:center;gap:2px">
+<button type="button" aria-label="Settings" onClick="{{ toggleMenu }}" style="appearance:none;border:0;background:transparent;padding:5px 6px;border-radius:5px;display:flex;align-items:center;cursor:default;color:rgba(255,255,255,0.72)" style-hover="background:rgba(255,255,255,0.10);color:#fff">
+<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor">
+<circle cx="8" cy="8" r="5.9" stroke-width="2.9" stroke-dasharray="2.45 2.18"></circle>
+<circle cx="8" cy="8" r="3.7" stroke-width="1.4"></circle>
+</svg>
+</button>
+<button type="button" onClick="{{ doRefresh }}" style="appearance:none;border:0;background:transparent;padding:5px 6px;border-radius:5px;display:flex;align-items:center;gap:5px;cursor:default;font-family:inherit;font-size:11px;line-height:14px;color:#9E9E9E" style-hover="background:rgba(255,255,255,0.10);color:#C8C8C8">
+<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" style="animation:{{ spinAnim }}">
+<path d="M12 7a5 5 0 1 1-1.6-3.7"></path>
+<path d="M12.2 1.4v2.6h-2.6"></path>
+</svg>
+{{ updatedLabel }}
+</button>
+<div style="flex:1"></div>
+<button type="button" style="appearance:none;border:0;background:transparent;padding:5px 7px;border-radius:5px;display:flex;align-items:center;gap:5px;cursor:default;font-family:inherit;font-size:13px;line-height:16px;font-weight:500;letter-spacing:-0.08px;color:rgba(255,255,255,0.92)" style-hover="background:rgba(255,255,255,0.10);color:#fff">
+Open Claude
+<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4.5 1.5h6v6"></path>
+<path d="M10.5 1.5 4 8"></path>
+<path d="M8.5 10.5h-7v-7"></path>
+</svg>
+</button>
+</div>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:400,&quot;height&quot;:400},&quot;pinned&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;Session only&quot;,&quot;options&quot;:[&quot;Session only&quot;,&quot;Session + weekly&quot;,&quot;Session + Fable&quot;,&quot;All three&quot;],&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Menu bar&quot;},&quot;sessionPct&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:34,&quot;min&quot;:0,&quot;max&quot;:100,&quot;step&quot;:1,&quot;unit&quot;:&quot;%&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Usage&quot;},&quot;weeklyAllPct&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:61,&quot;min&quot;:0,&quot;max&quot;:100,&quot;step&quot;:1,&quot;unit&quot;:&quot;%&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Usage&quot;},&quot;weeklyFablePct&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:78,&quot;min&quot;:0,&quot;max&quot;:100,&quot;step&quot;:1,&quot;unit&quot;:&quot;%&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Usage&quot;},&quot;warnAt&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:80,&quot;min&quot;:50,&quot;max&quot;:100,&quot;step&quot;:5,&quot;unit&quot;:&quot;%&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Usage&quot;}}">
+class Component extends DCLogic {
+  fmt(v, warnAt) {
+    const p = Math.max(0, Math.min(100, Math.round(v)));
+    return {
+      label: p + "%",
+      width: p + "%",
+      color: p >= warnAt ? "#E0A33B" : "#D97757"
+    };
+  }
+  basePins() {
+    const p = this.props.pinned ?? "Session only";
+    return { session: true, weekly: p === "Session + weekly" || p === "All three", fable: p === "Session + Fable" || p === "All three" };
+  }
+  pins() { return this.state.pins ?? this.basePins(); }
+  toggle(k) {
+    const next = Object.assign({}, this.pins());
+    next[k] = !next[k];
+    this.setState({ pins: next });
+  }
+  flip(k) { this.setState(s => ({ [k]: !s[k] })); }
+  renderVals() {
+    const warnAt = this.props.warnAt ?? 80;
+    const pins = this.pins();
+    const multi = pins.weekly || pins.fable;
+    const countdown = this.state.countdown !== false;
+    const a = this.fmt(this.props.sessionPct ?? 34, warnAt);
+    const b = this.fmt(this.props.weeklyAllPct ?? 61, warnAt);
+    const c = this.fmt(this.props.weeklyFablePct ?? 78, warnAt);
+    return {
+      updatedLabel: this.state.updated || "Updated 1 min ago",
+      spinAnim: this.state.refreshing ? "dc-spin 0.7s linear infinite" : "none",
+      doRefresh: () => {
+        if (this.state.refreshing) return;
+        this.setState({ refreshing: true, updated: "Updating…" });
+        setTimeout(() => this.setState({ refreshing: false, updated: "Updated just now" }), 900);
+      },
+      menuOpen: !!this.state.menuOpen,
+      toggleMenu: () => this.flip("menuOpen"),
+      pinSession: () => this.toggle("session"),
+      pinWeekly: () => this.toggle("weekly"),
+      pinFable: () => this.toggle("fable"),
+      toggleCountdown: () => this.setState({ countdown: !countdown }),
+      toggleNotify: () => this.flip("notify"),
+      toggleLaunch: () => this.flip("launch"),
+      togglePause: () => this.flip("paused"),
+      onPause: this.state.paused ? 1 : 0,
+      onSession: pins.session ? 1 : 0,
+      onWeekly: pins.weekly ? 1 : 0,
+      onFable: pins.fable ? 1 : 0,
+      onCountdown: countdown ? 1 : 0,
+      onNotify: this.state.notify ? 1 : 0,
+      onLaunch: this.state.launch ? 1 : 0,
+      showSession: pins.session,
+      showWeekly: pins.weekly,
+      showFable: pins.fable,
+      showCountdown: countdown,
+      aLabel: a.label, aWidth: a.width, aColor: a.color,
+      bLabel: b.label, bWidth: b.width, bColor: b.color,
+      cLabel: c.label, cWidth: c.width, cColor: c.color
+    };
+  }
+}
+</script>
+</body>
+</html>

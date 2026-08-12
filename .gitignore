@@ -1,0 +1,31 @@
+# Build output. build.sh rebuilds the whole bundle from Sources/ in seconds,
+# and the signed binary carries the signing identity's name and Team ID.
+build/
+
+# Generated from Resources/AppIcon.png by build.sh, which recreates it whenever
+# the .icns is missing or older than the artwork. 1.6 MB of derived data.
+Resources/AppIcon.icns
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Xcode / SwiftPM, in case this ever grows a project file
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Secrets
+.env
+.env.*
+*.p12
+*.mobileprovision
