@@ -2,21 +2,32 @@ import AppKit
 import Foundation
 import Network
 
-/// Owns the fetch cadence: a 60s timer, backoff when the endpoint pushes back,
+/// Owns the fetch cadence: a 90s timer, backoff when the endpoint pushes back,
 /// and an immediate refresh on wake or when the network comes back.
 @MainActor
 final class Poller {
 
-    /// 60s normally; 5min then 15min after a 429. Recovers to 60s on the first
+    /// 90s normally; 10min then 30min after a 429. Recovers to 90s on the first
     /// success. This is the guard that stops a minute-cadence monitor from
     /// degrading `/usage` — the endpoint's rate limit is shared with it.
-    private static let intervals: [TimeInterval] = [60, 300, 900]
+    private static let intervals: [TimeInterval] = [90, 600, 1800]
+
+    /// Nothing waits longer than this, however large a `Retry-After` is.
+    private static let maxBackoff: TimeInterval = 3600
 
     private let client = UsageClient()
     private let pathMonitor = NWPathMonitor()
     private var timer: Timer?
     private var backoffStep = 0
     private var inFlight = false
+
+    /// Earliest moment the endpoint may be contacted again, set from a 429.
+    /// Every path respects it, the manual refresh included.
+    ///
+    /// Honouring a small `Retry-After` with no floor is what turned a single
+    /// 429 into a ten-second retry loop: 137 rejected polls in half an hour,
+    /// which is what kept the limit pinned rather than letting it expire.
+    private var retryNotBefore: Date?
 
     private(set) var state = AppState() {
         didSet { onChange?(state) }
@@ -25,6 +36,13 @@ final class Poller {
     var onChange: ((AppState) -> Void)?
 
     var currentInterval: TimeInterval { Self.intervals[min(backoffStep, Self.intervals.count - 1)] }
+
+    /// Inside a 429's cool-off, where the only correct number of requests to
+    /// send is zero.
+    var isCoolingOff: Bool {
+        guard let retryNotBefore else { return false }
+        return Date() < retryNotBefore
+    }
 
     init() {
         state.snapshot = SnapshotStore.load()
@@ -58,10 +76,17 @@ final class Poller {
     /// in flight it *is* the refresh, and its completion reschedules.
     ///
     /// Works while paused. Pausing stops the *cadence*; a click on the refresh
-    /// control is an explicit one-shot ask, and refusing it silently would look
-    /// like a broken button. It does not resume polling.
+    /// control is an explicit one-shot ask. It does not resume polling.
+    ///
+    /// The one thing it cannot override is a 429's cool-off — the endpoint has
+    /// named a time, and clicking a button does not change it. That refusal is
+    /// only acceptable because the footer shows the countdown: a *silent* one
+    /// is what made the control look broken.
     func refreshNow() {
-        backoffStep = 0
+        // Clearing the backoff mid-cool-off would discard the escalation those
+        // 429s earned. `refresh` makes the call a no-op anyway, and the footer
+        // is already showing the countdown, so the click is not silent.
+        if !isCoolingOff { backoffStep = 0 }
         refresh(force: true)
     }
 
@@ -94,10 +119,13 @@ final class Poller {
 
     private func schedule(after interval: TimeInterval) {
         timer?.invalidate()
-        let t = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+        // A little spread, so a wake — or several machines coming back at once
+        // — does not line every poll up on the same second.
+        let jittered = max(1, interval) * Double.random(in: 1.0...1.1)
+        let t = Timer(timeInterval: jittered, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        t.tolerance = min(interval * 0.1, 30)   // let the kernel coalesce wakeups
+        t.tolerance = min(jittered * 0.1, 30)   // let the kernel coalesce wakeups
         // .common keeps polling alive while the menu is open tracking events.
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -108,6 +136,15 @@ final class Poller {
     /// request, not the one after it.
     private func refresh(force: Bool = false) {
         guard !inFlight, force || !state.paused else { return }
+
+        // The cool-off binds every caller — timer, wake, network-restored, and
+        // the refresh button alike. Re-arm on the way out: a click during the
+        // window must not leave the app sitting there with no timer.
+        if let retryNotBefore, isCoolingOff {
+            if !state.paused { schedule(after: retryNotBefore.timeIntervalSinceNow) }
+            return
+        }
+
         inFlight = true
         state.refreshing = true
 
@@ -123,6 +160,8 @@ final class Poller {
                 state.snapshot = snapshot
                 state.status = .ok
                 backoffStep = 0
+                retryNotBefore = nil
+                state.retryAfter = nil
             } catch {
                 override = apply(error)
             }
@@ -136,13 +175,25 @@ final class Poller {
     /// empty bar, it shows real numbers plus their age. Returns an interval
     /// that overrides the ladder for the next poll, when the server named one.
     private func apply(_ error: Error) -> TimeInterval? {
+        // Only a 429 holds us off. Anything else clears the gate, so a network
+        // blip during a cool-off cannot leave the app blocked on a window the
+        // endpoint is no longer asking for.
+        retryNotBefore = nil
+        state.retryAfter = nil
+
         switch error {
         case UsageError.rateLimited(let retryAfter):
             backoffStep = min(backoffStep + 1, Self.intervals.count - 1)
             state.status = .rateLimited
-            // The server's number outranks the ladder — clamped so a bogus
-            // header can neither hammer the endpoint nor park the app.
-            return retryAfter.map { min(max($0, 10), 3600) }
+            // The server's number can only push the next attempt *later*: the
+            // ladder is the floor, an hour the ceiling. A `Retry-After` of "1"
+            // is a suggestion we are not obliged to take — and taking it is
+            // exactly what produced the retry loop.
+            let interval = min(max(retryAfter ?? 0, currentInterval), Self.maxBackoff)
+            let until = Date().addingTimeInterval(interval)
+            retryNotBefore = until
+            state.retryAfter = until
+            return interval
         case UsageError.auth:
             state.status = .authStale
         case UsageError.offline:
