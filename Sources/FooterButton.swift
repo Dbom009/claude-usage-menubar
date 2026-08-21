@@ -143,7 +143,13 @@ final class FooterButton: NSControl {
         }
         func placeTitle() {
             guard titleField.superview != nil else { return }
-            let width = titleField.fittingSize.width
+            // Never wider than the frame allows. The field truncates on the
+            // tail, so a label the footer cannot fit ellipsizes rather than
+            // drawing straight through the control next to it.
+            let trailingIcon = iconSide == .trailing && iconView.superview != nil
+            let available = max(0, bounds.width - x - padding.right
+                                - (trailingIcon ? iconSize + gap : 0))
+            let width = min(titleField.fittingSize.width, available)
             titleField.frame = NSRect(x: x, y: padding.top, width: width, height: contentHeight)
             x += width + (iconView.superview != nil ? gap : 0)
         }

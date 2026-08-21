@@ -126,7 +126,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         // "Poll on an interval plus on popover open" — but without clearing the
         // backoff a 429 earned, and never while paused.
-        poller.refreshIfStale(olderThan: 30)
+        poller.refreshIfStale(olderThan: 60)
 
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in

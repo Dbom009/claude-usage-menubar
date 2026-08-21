@@ -125,14 +125,16 @@ enum FetchStatus: Equatable {
     /// to slow down.
     var isTrustworthy: Bool { self == .ok || self == .rateLimited }
 
-    /// Short badge shown next to the age in the popover footer.
-    var badge: String? {
+    /// What the popover footer shows instead of the age. Every failure names
+    /// itself now: a 429 rendering as "Updated 20m ago" is what hid twenty
+    /// minutes of rejected polls behind a reassuring label.
+    var failureLabel: String? {
         switch self {
         case .ok: return nil
-        case .authStale: return "auth stale"
-        case .rateLimited: return "rate limited"
-        case .offline: return "offline"
-        case .failed: return "error"
+        case .authStale: return "Sign-in expired"
+        case .rateLimited: return "Rate limited"
+        case .offline: return "Offline"
+        case .failed: return "Couldn't update"
         }
     }
 
@@ -152,6 +154,9 @@ struct AppState {
     var status: FetchStatus = .ok
     /// Drives the footer's "Updating…" label and the spinning icon.
     var refreshing: Bool = false
+    /// When a 429's cool-off ends, so the footer can count it down. Nil
+    /// whenever the endpoint is not holding us off.
+    var retryAfter: Date?
     var paused: Bool = Prefs.paused
 }
 

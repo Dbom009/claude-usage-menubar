@@ -165,15 +165,22 @@ final class PopoverContentView: NSView {
 
         if state.refreshing {
             refreshButton.setTitle("Updating…", color: Theme.Color.secondaryText)
-        } else if !state.status.isTrustworthy {
-            // Not in the design; the handoff asks for exactly this treatment in
-            // its open question 2 — same 11pt slot, amber.
-            refreshButton.setTitle("Couldn't update", color: Theme.Color.amber)
         } else if state.paused {
             // Both facts matter while paused: that nothing is polling, and how
-            // old the numbers on screen actually are.
+            // old the numbers on screen actually are. Pausing is a deliberate
+            // act, so it outranks whatever the last poll came back with.
             let age = state.snapshot.map { " · \(Format.age($0.age))" } ?? ""
             refreshButton.setTitle("Paused\(age)", color: Theme.Color.secondaryText)
+        } else if let failure = state.status.failureLabel {
+            // Not in the design; the handoff asks for exactly this treatment in
+            // its open question 2 — same 11pt slot, amber. The countdown is the
+            // load-bearing half during a 429: without it the control reads as
+            // broken, because clicking it inside the cool-off does nothing.
+            var wait = ""
+            if let until = state.retryAfter, until > Date() {
+                wait = " · retry \(Bucket.format(duration: until.timeIntervalSinceNow))"
+            }
+            refreshButton.setTitle(failure + wait, color: Theme.Color.amber)
         } else if let snapshot = state.snapshot {
             refreshButton.setTitle("Updated \(Format.age(snapshot.age))",
                                    color: Theme.Color.secondaryText)
@@ -250,18 +257,26 @@ final class PopoverContentView: NSView {
 
         let padding = Theme.Metric.footerPadding
         let rowHeight = footerHeight - padding * 2
+
+        // A flexible spacer pushes the last button to the right edge; its left
+        // edge is also the wall the other two are not allowed through.
+        let openSize = openButton.intrinsicContentSize
+        let openX = width - padding - openSize.width
         var x = padding
 
         for button in [gearButton, refreshButton] {
+            // The refresh label is the one that grows — "Rate limited · retry
+            // 58m" is half again the width of "Updated just now" — so it is
+            // clamped to the space actually left, and truncates inside that.
+            let available = max(0, openX - Theme.Metric.footerGap - x)
             let size = button.intrinsicContentSize
+            let clamped = min(size.width, available)
             button.frame = NSRect(x: x, y: y + padding + (rowHeight - size.height) / 2,
-                                  width: size.width, height: size.height)
-            x += size.width + Theme.Metric.footerGap
+                                  width: clamped, height: size.height)
+            x += clamped + Theme.Metric.footerGap
         }
 
-        // A flexible spacer pushes the last button to the right edge.
-        let openSize = openButton.intrinsicContentSize
-        openButton.frame = NSRect(x: width - padding - openSize.width,
+        openButton.frame = NSRect(x: openX,
                                   y: y + padding + (rowHeight - openSize.height) / 2,
                                   width: openSize.width, height: openSize.height)
     }
