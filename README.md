@@ -104,7 +104,9 @@ Four moving parts and one direction of travel:
    popover with their reset times. Between polls the countdown ticks locally off
    the stored `resets_at`, so it stays right with no traffic.
 
-Polling is every 60s, with backoff on `429` and an immediate refresh on wake.
+Polling scales with the numbers — 90s near the cap, easing to 3min when there
+is room, 30min when nobody can see the menu bar — with backoff on `429` and an
+immediate refresh on wake.
 [Behaviour](#behaviour) has the full state machine, including what each failure
 mode shows instead of an empty bar.
 
@@ -285,19 +287,33 @@ validity, avoids the annual one.
 
 ## Behaviour
 
-**Polling.** 60s. On `429`, backoff 60s → 5min → 15min, recovering to 60s on
-the first success — the endpoint's rate limit is shared with `/usage` inside
-Claude Code, and this is the guard that stops a minute-cadence monitor from
-degrading it. A `Retry-After` header outranks the ladder when the server sends
-one (clamped to 10s–1h), and each poll is scheduled only after the previous one
-resolves, so the backoff governs the very next request rather than the one
-after it. Immediate refresh on `NSWorkspace.didWakeNotification`; the wake
-fetch races Wi-Fi re-association and usually loses, so an `NWPathMonitor`
-refires it once the network path is back. The footer's *refresh* control also
-clears any backoff; **opening the popover does not** — it refreshes only if the
-snapshot is over 30s old and leaves an earned backoff alone, so reopening the
-popover after a `429` cannot hammer the endpoint. *Pause monitoring* stops
-polling entirely and keeps the app running.
+**Polling.** The cadence follows the numbers rather than a fixed clock: **90s**
+once any bucket is at or above the warn threshold (default 80%), **2min** from
+halfway there, **3min** below that, and **30min** while nobody can see the menu
+bar — screen asleep, session switched out, or display locked. The waking spread
+is deliberately narrow, on the bet that dormancy does the heavy lifting.
+
+`/api/oauth/usage` is a *per-account* budget shared with every Claude Code
+session on the machine, so a monitor spending a flat 40 requests an hour leaves
+no headroom for the sessions doing the work — which is how a fixed 90s cadence
+still collected a `429` with the account sitting at 9% of its five-hour window.
+Opening the popover pins the cadence back to 90s for as long as it is up, since
+that is the one moment somebody is certainly reading the numbers. Dormancy is
+*rarely*, not never: a resume signal that never arrives still self-heals within
+half an hour.
+
+On `429`, backoff 10min → 30min, recovering to the adaptive base on the first
+success. A `Retry-After` header can only push the next attempt *later* — the
+ladder is the floor, an hour the ceiling — and `retryNotBefore` gates every
+caller, the refresh button included. Each poll is scheduled only after the
+previous one resolves, so the backoff governs the very next request rather than
+the one after it. Immediate refresh on wake; the wake fetch races Wi-Fi
+re-association and usually loses, so an `NWPathMonitor` refires it once the
+network path is back. The footer's *refresh* control clears any backoff outside
+a cool-off; **opening the popover does not** — it refreshes only if the snapshot
+is over 60s old and leaves an earned backoff alone, so reopening the popover
+after a `429` cannot hammer the endpoint. *Pause monitoring* stops polling
+entirely and keeps the app running.
 
 **Failure is never an empty bar.** Every error keeps the last-known snapshot and
 labels it:
@@ -307,7 +323,7 @@ labels it:
 | `401` / `403` | last-known + `auth stale` — run Claude Code once to refresh |
 | `429` | last-known + `rate limited`, backoff engaged — *not* dimmed: the numbers are as fresh as the last poll |
 | network down | last-known + `offline` |
-| data older than 5 min | dimmed, with its age |
+| data older than two polls (never under 5 min) | dimmed, with its age |
 | monitoring paused | dimmed, footer reads `Paused` |
 
 In the popover footer those all collapse to one 11pt slot: `Updated 1 min ago`
@@ -387,7 +403,7 @@ build, and a plist you can read and delete by hand is the predictable option.
 | [Sources/Credentials.swift](Sources/Credentials.swift) | Keychain read |
 | [Sources/UsageEndpoint.swift](Sources/UsageEndpoint.swift) | request + parse — the only file that knows the wire format |
 | [Sources/UsageClient.swift](Sources/UsageClient.swift) | transport, error mapping, persistence, demo data |
-| [Sources/Poller.swift](Sources/Poller.swift) | cadence, backoff, wake refresh |
+| [Sources/Poller.swift](Sources/Poller.swift) | adaptive cadence, dormancy, backoff, wake refresh |
 | [Sources/Preferences.swift](Sources/Preferences.swift) | `Prefs` — pins, countdown, notify, pause, threshold |
 | [Sources/MenuBarController.swift](Sources/MenuBarController.swift) | status item, popover, gear menu |
 | [Sources/StatusTitle.swift](Sources/StatusTitle.swift) | the menu bar title string |
@@ -406,7 +422,9 @@ build, and a plist you can read and delete by hand is the predictable option.
   a crash or a wrong number.
 - **Token refresh depends on Claude Code.** Don't run it for long enough and the
   bars go stale until you do.
-- **Shared rate limit** with `/usage`, addressed by the backoff.
+- **Shared rate limit** with every Claude Code session on the machine — eased by
+  the adaptive cadence and dormancy, and absorbed by the backoff, but a busy
+  machine can still collect a `429`.
 - **Not an Anthropic product.** `/api/oauth/usage` is not a published API and
   carries no stability contract; nothing here is endorsed or supported by
   Anthropic. It reads your own usage with your own credential and does nothing

@@ -24,7 +24,7 @@ enum StatusTitle {
     static func make(_ state: AppState) -> NSAttributedString {
         // Grey is for numbers that can no longer be trusted — stale, auth,
         // offline, error, or monitoring deliberately paused.
-        let isDegraded = (state.snapshot?.isStale ?? false)
+        let isDegraded = state.isStale
             || state.paused
             || !state.status.isTrustworthy
 

@@ -141,7 +141,7 @@ final class PopoverContentView: NSView {
         emptyLabel.isHidden = !buckets.isEmpty || showsSkeleton
         // Paused numbers are as suspect as stale ones: nothing is refreshing
         // them. Dimming is the answer to the handoff's open question 1.
-        let dimmed = (state.snapshot?.isStale ?? false)
+        let dimmed = state.isStale
             || state.paused
             || !state.status.isTrustworthy
 

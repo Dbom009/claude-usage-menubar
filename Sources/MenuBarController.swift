@@ -124,6 +124,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
         button.highlight(true)
 
+        // Somebody is definitely reading the numbers now, so hold the cadence
+        // at its tightest for as long as the popover is up.
+        poller.setPopoverOpen(true)
+
         // "Poll on an interval plus on popover open" — but without clearing the
         // backoff a 429 earned, and never while paused.
         poller.refreshIfStale(olderThan: 60)
@@ -165,6 +169,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        poller.setPopoverOpen(false)
         popoverTimer?.invalidate()
         popoverTimer = nil
         if let monitor = clickOutMonitor {

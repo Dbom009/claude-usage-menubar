@@ -82,7 +82,13 @@ struct UsageSnapshot: Codable {
 
     /// Past this, the UI dims itself and shows the age rather than implying the
     /// numbers are current.
-    var isStale: Bool { age > 5 * 60 }
+    ///
+    /// Two polls, floored at five minutes. The threshold has to move with the
+    /// cadence: at a ten-minute poll a fixed five-minute limit would spend most
+    /// of its life calling the freshest data that exists stale.
+    func isStale(pollInterval: TimeInterval) -> Bool {
+        age > max(5 * 60, pollInterval * 2)
+    }
 }
 
 // MARK: - Severity
@@ -158,6 +164,11 @@ struct AppState {
     /// whenever the endpoint is not holding us off.
     var retryAfter: Date?
     var paused: Bool = Prefs.paused
+    /// The cadence the poller is currently keeping. Only `isStale` reads it —
+    /// the UI has to know what "on time" means before it can call anything late.
+    var pollInterval: TimeInterval = 90
+
+    var isStale: Bool { snapshot?.isStale(pollInterval: pollInterval) ?? false }
 }
 
 // MARK: - Formatting
