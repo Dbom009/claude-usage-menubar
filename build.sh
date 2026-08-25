@@ -24,6 +24,31 @@ swiftc \
 
 cp Info.plist "${BUNDLE}/Contents/Info.plist"
 
+# Stamp what this build actually is, so the popover can say so. Written into
+# the *bundle's* copy only — the source Info.plist keeps its placeholder, so
+# building never dirties the working tree and then reports it as dirty.
+#
+# The commit is the half that matters: two builds share a marketing version, so
+# only the SHA answers "am I running the thing I just built". A trailing `+`
+# means the binary includes edits that are not committed, which is exactly what
+# you need to know when a build "should" contain a fix.
+PLIST="${BUNDLE}/Contents/Info.plist"
+if git rev-parse --git-dir >/dev/null 2>&1; then
+	COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+	# Only the paths that end up in the binary count as dirty; --porcelain also
+	# catches untracked files, which a plain `git diff` would miss.
+	if [ -n "$(git status --porcelain -- Sources Info.plist build.sh 2>/dev/null)" ]; then
+		COMMIT="${COMMIT}+"
+	fi
+	# CFBundleVersion has to stay monotonic and numeric for LaunchServices, so
+	# the SHA goes in its own key instead of overwriting it.
+	COUNT=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+	plutil -replace CFBundleVersion -string "$COUNT" "$PLIST"
+	plutil -replace GitCommit -string "$COMMIT" "$PLIST"
+	VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST")
+	echo "Stamped: ${VERSION} (${COMMIT}), build ${COUNT}"
+fi
+
 # App icon. Regenerated only when the artwork is newer than the .icns — ten
 # `sips` invocations is a second or so, and it has no business running on a
 # build that only changed Swift.

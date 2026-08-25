@@ -51,6 +51,11 @@ enum Theme {
         static let footerPadding: CGFloat = 6
         static let footerGap: CGFloat = 2
 
+        /// The build stamp's strip below the footer row: 13pt for the line,
+        /// then 7pt of breathing room to the popover's bottom edge.
+        static let versionHeight: CGFloat = 13
+        static let versionPaddingBottom: CGFloat = 7
+
         static let hairline: CGFloat = 0.5
         static let buttonRadius: CGFloat = 5
 
@@ -70,6 +75,12 @@ enum Theme {
         static let control = NSFont.systemFont(ofSize: 13, weight: .medium)
         /// 11 / 14 — reset text, updated label, section label.
         static let secondary = NSFont.systemFont(ofSize: 11, weight: .regular)
+        /// 10 / 13 — the build stamp. Smaller than `secondary` because it is
+        /// reference information, not something anyone reads twice. It keeps
+        /// `secondaryText`'s colour rather than a dimmer one: shrinking the
+        /// type is enough to make it quiet, and dropping the contrast below
+        /// 4.5:1 to make it quieter would not be.
+        static let caption = NSFont.systemFont(ofSize: 10, weight: .regular)
 
         /// The handoff's −0.08px tracking, applied to 13pt text.
         static let tracking: CGFloat = -0.08

@@ -47,6 +47,9 @@ final class PopoverContentView: NSView {
                                          alignment: .center)
 
     private let footerDivider = DividerView()
+    /// "0.2.0 (b4cb1c5)". Static for the life of the process — the bundle it
+    /// reads cannot change under a running app — so it is set once, in `init`.
+    private let versionLabel = Theme.label(Theme.Font.caption, Theme.Color.secondaryText)
     private let gearButton: FooterButton
     private let refreshButton: FooterButton
     private let openButton: FooterButton
@@ -93,6 +96,10 @@ final class PopoverContentView: NSView {
         emptyLabel.isHidden = true
         addSubview(emptyLabel)
 
+        versionLabel.setStyledText(Version.display)
+        versionLabel.toolTip = "Version and the commit this build came from"
+        addSubview(versionLabel)
+
         addSubview(footerDivider)
         addSubview(gearButton)
         addSubview(refreshButton)
@@ -121,7 +128,14 @@ final class PopoverContentView: NSView {
     var fittingHeight: CGFloat {
         let rows = meters.isEmpty ? (showsSkeleton ? skeletons.count : 1) : meters.count
         let hairlines = CGFloat(dividers.count + 1) * Theme.Metric.hairline
-        return CGFloat(rows) * MeterView.height + hairlines + footerHeight
+        return CGFloat(rows) * MeterView.height + hairlines + footerHeight + versionStripHeight
+    }
+
+    /// The stamp's own strip. Kept separate from `footerHeight` because the
+    /// footer's padding centres the buttons in their row, and folding the two
+    /// together would push the buttons off-centre.
+    private var versionStripHeight: CGFloat {
+        Theme.Metric.versionHeight + Theme.Metric.versionPaddingBottom
     }
 
     // MARK: - Rendering
@@ -279,5 +293,13 @@ final class PopoverContentView: NSView {
         openButton.frame = NSRect(x: openX,
                                   y: y + padding + (rowHeight - openSize.height) / 2,
                                   width: openSize.width, height: openSize.height)
+
+        // Under the gear, on the content margin the meters use — so it reads as
+        // the bottom of the same column rather than as a stray line.
+        let stampX = Theme.Metric.sectionPaddingX
+        versionLabel.frame = NSRect(x: stampX,
+                                    y: y + footerHeight,
+                                    width: max(0, width - stampX * 2),
+                                    height: Theme.Metric.versionHeight)
     }
 }
