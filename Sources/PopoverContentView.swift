@@ -16,7 +16,8 @@ final class PopoverBackgroundView: NSVisualEffectView {
     }
 }
 
-/// The 320pt popover body: three meter sections over a footer.
+/// The 320pt popover body: the meter sections, the collapsible attribution
+/// section, then the footer.
 ///
 /// Vertical layout is done by hand rather than with a stack view — the sections
 /// are fixed-height, the dividers are 0.5pt, and `NSStackView` rounds spacing to
@@ -27,6 +28,8 @@ final class PopoverContentView: NSView {
     var onOpenClaude: (() -> Void)?
     /// Passed the gear itself, so the settings menu can anchor to it.
     var onSettings: ((NSView) -> Void)?
+    var onToggleBreakdown: (() -> Void)?
+    var onSelectWindow: ((UsageWindow) -> Void)?
 
     private var meters: [MeterView] = []
     private var skeletons: [MeterSkeletonView] = []
@@ -45,6 +48,9 @@ final class PopoverContentView: NSView {
     }
     private let emptyLabel = Theme.label(Theme.Font.meterLabel, Theme.Color.secondaryText,
                                          alignment: .center)
+
+    private let breakdownDivider = DividerView()
+    private let breakdown = BreakdownView()
 
     private let footerDivider = DividerView()
     /// "0.2.0 (b4cb1c5)". Static for the life of the process — the bundle it
@@ -100,6 +106,11 @@ final class PopoverContentView: NSView {
         versionLabel.toolTip = "Version and the commit this build came from"
         addSubview(versionLabel)
 
+        addSubview(breakdownDivider)
+        addSubview(breakdown)
+        breakdown.onToggleExpanded = { [weak self] in self?.onToggleBreakdown?() }
+        breakdown.onSelectWindow = { [weak self] window in self?.onSelectWindow?(window) }
+
         addSubview(footerDivider)
         addSubview(gearButton)
         addSubview(refreshButton)
@@ -127,8 +138,11 @@ final class PopoverContentView: NSView {
     /// itself, so it has to be exact rather than approximate.
     var fittingHeight: CGFloat {
         let rows = meters.isEmpty ? (showsSkeleton ? skeletons.count : 1) : meters.count
-        let hairlines = CGFloat(dividers.count + 1) * Theme.Metric.hairline
-        return CGFloat(rows) * MeterView.height + hairlines + footerHeight + versionStripHeight
+        // One between each pair of meters, one above the attribution section,
+        // one above the footer.
+        let hairlines = CGFloat(dividers.count + 2) * Theme.Metric.hairline
+        return CGFloat(rows) * MeterView.height + hairlines + breakdown.fittingHeight
+            + footerHeight + versionStripHeight
     }
 
     /// The stamp's own strip. Kept separate from `footerHeight` because the
@@ -165,6 +179,15 @@ final class PopoverContentView: NSView {
         }
 
         renderFooter(state)
+        needsLayout = true
+    }
+
+    /// The attribution section, which is driven by the transcript scan rather
+    /// than by the poller — separate call, separate cadence.
+    func renderBreakdown(expanded: Bool, window: UsageWindow,
+                         data: LocalUsageBreakdown?, scanning: Bool) {
+        breakdown.render(expanded: expanded, window: window,
+                         breakdown: data, scanning: scanning)
         needsLayout = true
     }
 
@@ -265,6 +288,13 @@ final class PopoverContentView: NSView {
                 }
             }
         }
+
+        breakdownDivider.frame = NSRect(x: 0, y: y, width: width, height: Theme.Metric.hairline)
+        y += Theme.Metric.hairline
+
+        let breakdownHeight = breakdown.fittingHeight
+        breakdown.frame = NSRect(x: 0, y: y, width: width, height: breakdownHeight)
+        y += breakdownHeight
 
         footerDivider.frame = NSRect(x: 0, y: y, width: width, height: Theme.Metric.hairline)
         y += Theme.Metric.hairline

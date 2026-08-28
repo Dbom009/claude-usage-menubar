@@ -2,42 +2,35 @@ import AppKit
 import Foundation
 import Network
 
-/// Owns the fetch cadence: a base interval that scales with how close the
-/// numbers are to their cap, dormancy when nobody can see the menu bar,
-/// backoff when the endpoint pushes back, and an immediate refresh on wake or
-/// when the network comes back.
+/// Owns the fetch cadence: one steady interval while somebody could be
+/// looking, dormancy when nobody can see the menu bar, backoff when the
+/// endpoint pushes back, and an immediate refresh on wake or when the network
+/// comes back.
 @MainActor
 final class Poller {
 
-    /// The base cadence is chosen per poll rather than fixed.
+    /// One flat cadence, whatever the numbers say.
     ///
     /// `/api/oauth/usage` is a *per-account* budget shared with every Claude
-    /// Code session on the machine, so a monitor that spends 40 requests an
-    /// hour forever leaves no headroom for the sessions actually doing the
-    /// work. That is how a 90s cadence still collected a 429 with the account
-    /// sitting at 9% of its five-hour window: not a burst, a constant drain.
+    /// Code session on the machine, so a monitor that polls *faster* as the
+    /// account fills up is tightening at the exact moment the sessions doing
+    /// the work have the least headroom to spare. That is where the 429s
+    /// landed: weeks of quiet below the warn threshold, rate limited within
+    /// the hour above it.
     ///
-    /// 90s of granularity only earns its keep when a bucket is close enough to
-    /// its cap that the next poll could change what you do. Below that the
+    /// The granularity the tighter rungs bought was never worth that. The
     /// countdown ticks locally off the stored reset epoch, and the percentages
-    /// move slowly enough that a minute or two costs nothing.
-    ///
-    /// The spread is deliberately narrow — minutes, not tens of minutes. It
-    /// trades some of the saving back for numbers that are never far behind,
-    /// on the bet that dormancy is doing the heavy lifting: the hours nobody
-    /// is looking outnumber the hours somebody is.
-    private static let tightInterval: TimeInterval = 90    // at/above the warn threshold
-    private static let easedInterval: TimeInterval = 120   // halfway to it
-    private static let idleInterval: TimeInterval = 180    // plenty of room
+    /// move slowly enough that three minutes costs nothing at any level —
+    /// including the level where it used to poll twice as hard.
+    private static let activeInterval: TimeInterval = 180
 
     /// While nothing is watching. Deliberately not "never": a resume signal
     /// that never arrives must not leave the app frozen on hour-old numbers,
     /// so dormancy is *rarely*, and it self-heals. 2 requests an hour, not 40.
     private static let dormantInterval: TimeInterval = 1800
 
-    /// Rungs after a 429, taken in order. Step 0 is the adaptive base above,
-    /// so a recovered poller returns to whatever cadence the numbers justify
-    /// rather than to a hard-coded one.
+    /// Rungs after a 429, taken in order. Step 0 is the base above, so a
+    /// recovered poller drops straight back to the normal cadence.
     private static let backoff: [TimeInterval] = [600, 1800]
 
     /// Nothing waits longer than this, however large a `Retry-After` is.
@@ -59,10 +52,6 @@ final class Poller {
     /// forever. A flag fails towards an extra poll instead.
     private var isDormant = false
 
-    /// The popover is open, which is the one moment somebody is certainly
-    /// reading the numbers rather than glancing past them.
-    private var isShowingPopover = false
-
     /// Earliest moment the endpoint may be contacted again, set from a 429.
     /// Every path respects it, the manual refresh included.
     ///
@@ -77,17 +66,10 @@ final class Poller {
 
     var onChange: ((AppState) -> Void)?
 
-    /// The cadence the numbers themselves justify, before any backoff.
+    /// The cadence before any backoff: one interval while somebody could be
+    /// looking, a much longer one while nobody can.
     private var baseInterval: TimeInterval {
-        if isDormant { return Self.dormantInterval }
-        if isShowingPopover { return Self.tightInterval }
-        guard let peak = state.snapshot?.buckets.map(\.usedPercent).max() else {
-            return Self.tightInterval       // no numbers yet — go and find out
-        }
-        let warn = Double(Prefs.warnAt)
-        if peak >= warn { return Self.tightInterval }
-        if peak >= warn / 2 { return Self.easedInterval }
-        return Self.idleInterval
+        isDormant ? Self.dormantInterval : Self.activeInterval
     }
 
     var currentInterval: TimeInterval {
@@ -173,19 +155,6 @@ final class Poller {
         // coming back to the machine is not a reason to discard a backoff the
         // endpoint asked for, and it must not override a deliberate pause.
         refresh()
-    }
-
-    /// The popover is where the numbers are read rather than glanced at, so it
-    /// holds the cadence at its tightest for as long as it is open — otherwise
-    /// a ten-minute poll leaves somebody staring at meters that never move.
-    func setPopoverOpen(_ open: Bool) {
-        guard isShowingPopover != open else { return }
-        isShowingPopover = open
-        guard open, !state.paused, !inFlight else { return }
-        // Bring the pending poll forward to the tighter cadence, but never push
-        // it back: a poll already due in 20s stays due in 20s.
-        let remaining = timer?.fireDate.timeIntervalSinceNow ?? currentInterval
-        schedule(after: min(remaining, currentInterval))
     }
 
     // MARK: - Refresh

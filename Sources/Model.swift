@@ -166,7 +166,7 @@ struct AppState {
     var paused: Bool = Prefs.paused
     /// The cadence the poller is currently keeping. Only `isStale` reads it —
     /// the UI has to know what "on time" means before it can call anything late.
-    var pollInterval: TimeInterval = 90
+    var pollInterval: TimeInterval = 180
 
     var isStale: Bool { snapshot?.isStale(pollInterval: pollInterval) ?? false }
 }

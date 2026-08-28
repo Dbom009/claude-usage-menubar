@@ -104,9 +104,9 @@ Four moving parts and one direction of travel:
    popover with their reset times. Between polls the countdown ticks locally off
    the stored `resets_at`, so it stays right with no traffic.
 
-Polling scales with the numbers — 90s near the cap, easing to 3min when there
-is room, 30min when nobody can see the menu bar — with backoff on `429` and an
-immediate refresh on wake.
+Polling runs on one steady cadence — 3min while somebody could be looking, 30min
+when nobody can see the menu bar — with backoff on `429` and an immediate
+refresh on wake.
 [Behaviour](#behaviour) has the full state machine, including what each failure
 mode shows instead of an empty bar.
 
@@ -287,23 +287,44 @@ validity, avoids the annual one.
 
 ## Behaviour
 
-**Polling.** The cadence follows the numbers rather than a fixed clock: **90s**
-once any bucket is at or above the warn threshold (default 80%), **2min** from
-halfway there, **3min** below that, and **30min** while nobody can see the menu
-bar — screen asleep, session switched out, or display locked. The waking spread
-is deliberately narrow, on the bet that dormancy does the heavy lifting.
+**Polling.** One cadence, whatever the numbers say: **3min** while somebody could
+be looking, and **30min** while nobody can see the menu bar — screen asleep,
+session switched out, or display locked.
 
 `/api/oauth/usage` is a *per-account* budget shared with every Claude Code
 session on the machine, so a monitor spending a flat 40 requests an hour leaves
 no headroom for the sessions doing the work — which is how a fixed 90s cadence
 still collected a `429` with the account sitting at 9% of its five-hour window.
-Opening the popover pins the cadence back to 90s for as long as it is up, since
-that is the one moment somebody is certainly reading the numbers. Dormancy is
-*rarely*, not never: a resume signal that never arrives still self-heals within
-half an hour.
+An earlier version scaled the cadence to the numbers, tightening to 90s once a
+bucket passed the warn threshold; that turned out to poll hardest exactly when
+the account had the least headroom to spare, so it now stays at 3min at every
+level. Dormancy is *rarely*, not never: a resume signal that never arrives still
+self-heals within half an hour.
 
-On `429`, backoff 10min → 30min, recovering to the adaptive base on the first
-success. A `Retry-After` header can only push the next attempt *later* — the
+On `429`, backoff 10min → 30min, recovering to the base cadence on the first
+success.
+
+**What's contributing.** Under the meters, collapsed until clicked, is the same
+attribution the CLI's own `/usage` panel shows: which skills and which subagents
+the window went on, over a Day or Week toggle.
+
+None of it comes from the API. Claude Code appends every request it makes to a
+JSONL transcript under `~/.claude/projects`, and those records carry
+`attributionSkill` and `attributionAgent`; the scan reads them and spends no
+rate-limit budget doing it, which is the point rather than a nice property. The
+two tables partition the work rather than overlapping: **Skills** is main-thread
+work under a skill, **Subagents** is what a subagent did, keyed by the skill
+that *spawned* it where there was one — which is why a name can appear in both,
+once for the skill thinking and once for the agents it started.
+
+Rows are weighted by list price per model and token type (cache reads at a
+tenth of input, 1-hour writes at double), because a rate limit is model-weighted
+in the same direction even though it is not denominated in dollars. Only the
+ratios are shown; an absolute total would be a number this app has no business
+claiming. The scan runs on a background actor, only while the section is open,
+and caches per file on `(size, mtime)` — a cold pass over a week of transcripts
+is a few seconds, a warm one is milliseconds, since only the live session file
+has moved. A `Retry-After` header can only push the next attempt *later* — the
 ladder is the floor, an hour the ceiling — and `retryNotBefore` gates every
 caller, the refresh button included. Each poll is scheduled only after the
 previous one resolves, so the backoff governs the very next request rather than
@@ -403,11 +424,14 @@ build, and a plist you can read and delete by hand is the predictable option.
 | [Sources/Credentials.swift](Sources/Credentials.swift) | Keychain read |
 | [Sources/UsageEndpoint.swift](Sources/UsageEndpoint.swift) | request + parse — the only file that knows the wire format |
 | [Sources/UsageClient.swift](Sources/UsageClient.swift) | transport, error mapping, persistence, demo data |
-| [Sources/Poller.swift](Sources/Poller.swift) | adaptive cadence, dormancy, backoff, wake refresh |
+| [Sources/Poller.swift](Sources/Poller.swift) | poll cadence, dormancy, backoff, wake refresh |
 | [Sources/Preferences.swift](Sources/Preferences.swift) | `Prefs` — pins, countdown, notify, pause, threshold |
 | [Sources/MenuBarController.swift](Sources/MenuBarController.swift) | status item, popover, gear menu |
 | [Sources/StatusTitle.swift](Sources/StatusTitle.swift) | the menu bar title string |
-| [Sources/PopoverContentView.swift](Sources/PopoverContentView.swift) | popover body — meters over a footer |
+| [Sources/PopoverContentView.swift](Sources/PopoverContentView.swift) | popover body — meters, attribution, footer |
+| [Sources/LocalUsage.swift](Sources/LocalUsage.swift) | attribution model, model weights, day resolver |
+| [Sources/TranscriptScanner.swift](Sources/TranscriptScanner.swift) | reads `~/.claude/projects`, per-file cached tallies |
+| [Sources/BreakdownView.swift](Sources/BreakdownView.swift) | the collapsible "what's contributing" section |
 | [Sources/MeterView.swift](Sources/MeterView.swift) | one meter section, bar, divider |
 | [Sources/FooterButton.swift](Sources/FooterButton.swift) | footer control: icon, label, hover, spin |
 | [Sources/Theme.swift](Sources/Theme.swift) | design tokens from the handoff |
@@ -423,8 +447,8 @@ build, and a plist you can read and delete by hand is the predictable option.
 - **Token refresh depends on Claude Code.** Don't run it for long enough and the
   bars go stale until you do.
 - **Shared rate limit** with every Claude Code session on the machine — eased by
-  the adaptive cadence and dormancy, and absorbed by the backoff, but a busy
-  machine can still collect a `429`.
+  the 3min cadence and dormancy, and absorbed by the backoff, but a busy machine
+  can still collect a `429`.
 - **Not an Anthropic product.** `/api/oauth/usage` is not a published API and
   carries no stability contract; nothing here is endorsed or supported by
   Anthropic. It reads your own usage with your own credential and does nothing

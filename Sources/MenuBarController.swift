@@ -10,6 +10,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private let content = PopoverContentView()
 
+    /// Reads Claude Code's transcripts. Nothing to do with the poller — this
+    /// side of the popover costs no API budget, so it has no cadence, no
+    /// backoff and no pause.
+    private let scanner = TranscriptScanner()
+    private var breakdownExpanded = false
+    private var breakdown: LocalUsageBreakdown?
+    private var scanning = false
+
     private var titleTimer: Timer?
     private var popoverTimer: Timer?
     private var clickOutMonitor: Any?
@@ -65,6 +73,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         content.onRefresh = { [weak self] in self?.refresh() }
         content.onOpenClaude = { [weak self] in self?.openClaude() }
         content.onSettings = { [weak self] gear in self?.showSettingsMenu(from: gear) }
+        content.onToggleBreakdown = { [weak self] in self?.toggleBreakdown() }
+        content.onSelectWindow = { [weak self] window in self?.selectWindow(window) }
 
         // The handoff's translucent dark material. Pinning the appearance is
         // what lets everything inside use the literal white-alpha tokens: the
@@ -117,6 +127,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         guard let button = statusItem.button else { return }
 
         content.render(state)
+        renderBreakdown()
         sizePopover()
 
         // Without this the popover cannot become key, and Esc does nothing.
@@ -124,13 +135,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
         button.highlight(true)
 
-        // Somebody is definitely reading the numbers now, so hold the cadence
-        // at its tightest for as long as the popover is up.
-        poller.setPopoverOpen(true)
-
         // "Poll on an interval plus on popover open" — but without clearing the
         // backoff a 429 earned, and never while paused.
         poller.refreshIfStale(olderThan: 60)
+        scanBreakdown()
 
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -169,7 +177,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
-        poller.setPopoverOpen(false)
         popoverTimer?.invalidate()
         popoverTimer = nil
         if let monitor = clickOutMonitor {
@@ -310,6 +317,58 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         Prefs.paused.toggle()
         sender.state = Prefs.paused ? .on : .off
         poller.setPaused(Prefs.paused)
+    }
+
+    // MARK: - Local attribution
+
+    private func renderBreakdown() {
+        content.renderBreakdown(expanded: breakdownExpanded,
+                                window: Prefs.breakdownWindow,
+                                data: breakdown,
+                                scanning: scanning)
+    }
+
+    private func toggleBreakdown() {
+        breakdownExpanded.toggle()
+        renderBreakdown()
+        sizePopover()
+        scanBreakdown()
+    }
+
+    private func selectWindow(_ window: UsageWindow) {
+        guard window != Prefs.breakdownWindow else { return }
+        Prefs.breakdownWindow = window
+        // Day and Week are summed from the same per-day tallies, so this is a
+        // re-aggregate rather than a re-read. The rows already on screen stay
+        // up for the instant it takes, which beats blanking them.
+        renderBreakdown()
+        scanBreakdown()
+    }
+
+    /// Start a scan and fold the result in when it lands.
+    ///
+    /// Only ever while the section is open. A cold pass reads every transcript
+    /// touched in the last week, and somebody who never opens the section
+    /// should never pay for it — least of all on a launch, where it would
+    /// compete with the first fetch.
+    private func scanBreakdown() {
+        guard breakdownExpanded, !scanning else { return }
+        scanning = true
+        renderBreakdown()
+
+        Task { [weak self] in
+            guard let self else { return }
+            let requested = Prefs.breakdownWindow
+            let result = await self.scanner.breakdown(window: requested, maxAge: 120)
+            self.scanning = false
+            // The toggle may have moved while the scan was out. A result for
+            // the span nobody is looking at any more is dropped, and the scan
+            // it has been replaced by starts here.
+            guard requested == Prefs.breakdownWindow else { return self.scanBreakdown() }
+            self.breakdown = result
+            self.renderBreakdown()
+            if self.popover.isShown { self.sizePopover() }
+        }
     }
 
     private func refresh() {

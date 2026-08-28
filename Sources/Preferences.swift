@@ -13,6 +13,7 @@ enum Prefs {
         static let paused = "paused"
         static let warnAt = "warnAt"
         static let notified = "notifiedResets"
+        static let breakdownWindow = "breakdownWindow"
     }
 
     // MARK: - Pins
@@ -76,6 +77,21 @@ enum Prefs {
             return (1...100).contains(stored) ? stored : 80
         }
         set { defaults.set(min(max(newValue, 1), 100), forKey: Key.warnAt) }
+    }
+
+    /// Which span the attribution section is showing. Persisted because it is
+    /// a reading preference rather than a state — somebody who works in daily
+    /// slices should not re-pick "Day" every launch.
+    ///
+    /// Whether the section is *open* is deliberately not persisted: it doubles
+    /// the popover's height, and that should be something you asked for on the
+    /// launch you asked it on.
+    static var breakdownWindow: UsageWindow {
+        get {
+            defaults.string(forKey: Key.breakdownWindow)
+                .flatMap(UsageWindow.init(rawValue:)) ?? .week
+        }
+        set { defaults.set(newValue.rawValue, forKey: Key.breakdownWindow) }
     }
 
     // MARK: - Notification bookkeeping
